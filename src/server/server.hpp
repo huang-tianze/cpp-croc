@@ -76,7 +76,7 @@ class Server {
         auto data = comm->recv_packet();
         auto info = Serializer::deserialize(data);
 
-        if (info.hostType == CommInfo::HOST_TYPE::SENDER)
+        if (info.hostType_ == CommInfo::HOST_TYPE::SENDER)
             handle_sender(comm, info);
         else
             handle_receiver(comm, info);
@@ -84,12 +84,12 @@ class Server {
 
     void handle_sender(const std::shared_ptr<Comm> &comm, CommInfo info) {
         std::string room = Gen_room();
-        info.roomName = room;
+        info.roomName_ = room;
 
         {
             std::scoped_lock lock(mutex_);
             rooms_[room].sender = comm;
-            rooms_[room].fileSize = info.fileSize;
+            rooms_[room].fileSize = info.fileSize_;
         }
 
         comm->send_packet(Serializer::serialize(info));
@@ -104,7 +104,7 @@ class Server {
 
         {
             std::scoped_lock lock(mutex_);
-            auto it = rooms_.find(info.roomName);
+            auto it = rooms_.find(info.roomName_);
             if (it == rooms_.end() || !it->second.sender) {
                 try {
                     comm->socket().shutdown(tcp::socket::shutdown_both);
@@ -123,13 +123,13 @@ class Server {
         }
 
         CommInfo ready{};
-        ready.hostType = CommInfo::HOST_TYPE::SERVER;
-        ready.roomName = info.roomName;
+        ready.hostType_ = CommInfo::HOST_TYPE::SERVER;
+        ready.roomName_ = info.roomName_;
 
         try {
             sender->send_packet(Serializer::serialize(ready));
         } catch (const std::exception &) {
-            cleanup(info.roomName);
+            cleanup(info.roomName_);
             try {
                 comm->socket().shutdown(tcp::socket::shutdown_both);
             } catch (const std::exception &) {
@@ -141,7 +141,7 @@ class Server {
             return;
         }
 
-        std::thread([this, room = info.roomName, sender, receiver = comm,
+        std::thread([this, room = info.roomName_, sender, receiver = comm,
                      file_size] {
             transfer(room, sender, receiver, file_size);
         }).detach();

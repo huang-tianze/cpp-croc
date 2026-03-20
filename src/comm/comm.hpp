@@ -9,11 +9,85 @@ using asio::ip::tcp;
 using asio::ip::udp;
 
 struct CommInfo {
-    bool isCompress;
-    enum class HOST_TYPE : unsigned short { SENDER, RECEIVER, SERVER } hostType;
-    std::size_t fileSize;
-    std::string roomName;
-    std::string filePath;
+    bool isCompress_;
+    enum class HOST_TYPE : unsigned short {
+        SENDER,
+        RECEIVER,
+        SERVER
+    } hostType_;
+    std::size_t fileSize_;
+    std::string roomName_;
+    std::string filePath_;
+};
+
+class Serializer {
+  public:
+    static std::vector<std::byte> serialize(const CommInfo &info) {
+        std::vector<std::byte> buf;
+
+        auto append = [&](auto &&v) {
+            auto *p = reinterpret_cast<const std::byte *>(&v);
+            buf.insert(buf.end(), p, p + sizeof(v));
+        };
+
+        append(info.isCompress_);
+        append(info.hostType_);
+        append(info.fileSize_);
+
+        append_string(buf, info.roomName_);
+        append_string(buf, info.filePath_);
+
+        return buf;
+    }
+
+    static CommInfo deserialize(const std::vector<std::byte> &buf) {
+        CommInfo info{};
+        size_t offset = 0;
+
+        auto read = [&](auto &v) {
+            std::memcpy(&v, buf.data() + offset, sizeof(v));
+            offset += sizeof(v);
+        };
+
+        read(info.isCompress_);
+        read(info.hostType_);
+        read(info.fileSize_);
+
+        info.roomName_ = read_string(buf, offset);
+        info.filePath_ = read_string(buf, offset);
+
+        return info;
+    }
+
+  private:
+    static void append_string(std::vector<std::byte> &buf,
+                              const std::string &s) {
+        uint32_t len = s.size();
+        auto *p = reinterpret_cast<const std::byte *>(&len);
+        buf.insert(buf.end(), p, p + sizeof(len));
+        buf.insert(buf.end(), reinterpret_cast<const std::byte *>(s.data()),
+                   reinterpret_cast<const std::byte *>(s.data()) + len);
+    }
+
+    static std::string read_string(const std::vector<std::byte> &buf,
+                                   size_t &offset) {
+        uint32_t len{};
+        std::memcpy(&len, buf.data() + offset, sizeof(len));
+        offset += sizeof(len);
+
+        std::string s(reinterpret_cast<const char *>(buf.data() + offset), len);
+        offset += len;
+        return s;
+    }
+};
+
+enum class REQUEST_TYPE : uint8_t {
+    INIT_SENDER,
+    INIT_RECVER,
+    FILE_REQUEST,
+    FILE_DATA,
+    DONE,
+    ERROR,
 };
 
 class Comm {
@@ -66,67 +140,6 @@ class Comm {
 
   private:
     tcp::socket socket_;
-};
-
-class Serializer {
-  public:
-    static std::vector<std::byte> serialize(const CommInfo &info) {
-        std::vector<std::byte> buf;
-
-        auto append = [&](auto &&v) {
-            auto *p = reinterpret_cast<const std::byte *>(&v);
-            buf.insert(buf.end(), p, p + sizeof(v));
-        };
-
-        append(info.isCompress);
-        append(info.hostType);
-        append(info.fileSize);
-
-        append_string(buf, info.roomName);
-        append_string(buf, info.filePath);
-
-        return buf;
-    }
-
-    static CommInfo deserialize(const std::vector<std::byte> &buf) {
-        CommInfo info{};
-        size_t offset = 0;
-
-        auto read = [&](auto &v) {
-            std::memcpy(&v, buf.data() + offset, sizeof(v));
-            offset += sizeof(v);
-        };
-
-        read(info.isCompress);
-        read(info.hostType);
-        read(info.fileSize);
-
-        info.roomName = read_string(buf, offset);
-        info.filePath = read_string(buf, offset);
-
-        return info;
-    }
-
-  private:
-    static void append_string(std::vector<std::byte> &buf,
-                              const std::string &s) {
-        uint32_t len = s.size();
-        auto *p = reinterpret_cast<const std::byte *>(&len);
-        buf.insert(buf.end(), p, p + sizeof(len));
-        buf.insert(buf.end(), reinterpret_cast<const std::byte *>(s.data()),
-                   reinterpret_cast<const std::byte *>(s.data()) + len);
-    }
-
-    static std::string read_string(const std::vector<std::byte> &buf,
-                                   size_t &offset) {
-        uint32_t len{};
-        std::memcpy(&len, buf.data() + offset, sizeof(len));
-        offset += sizeof(len);
-
-        std::string s(reinterpret_cast<const char *>(buf.data() + offset), len);
-        offset += len;
-        return s;
-    }
 };
 
 } // namespace comm

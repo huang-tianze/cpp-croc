@@ -19,28 +19,28 @@ namespace fs = std::filesystem;
 class Client {
   public:
     Client(std::string ip, uint16_t port)
-        : server_ip_(std::move(ip)), server_port_(port) {}
+        : serverIp_(std::move(ip)), serverPort_(port) {}
 
-    void send_file(const std::string &path) {
+    void send_file(const fs::path &path) {
         asio::io_context io;
 
         Comm conn(io);
-        conn.connect(server_ip_, server_port_);
+        conn.connect(serverIp_, serverPort_);
 
         CommInfo info{};
-        info.hostType = CommInfo::HOST_TYPE::SENDER;
-        info.filePath = path;
-        info.fileSize = fs::file_size(path);
+        info.hostType_ = CommInfo::HOST_TYPE::SENDER;
+        info.filePath_ = path;
+        info.fileSize_ = fs::file_size(path);
 
         conn.send_packet(Serializer::serialize(info));
 
         auto resp = Serializer::deserialize(conn.recv_packet());
 
-        std::cout << "Room: " << resp.roomName << "\n";
+        std::cout << "Room: " << resp.roomName_ << "\n";
 
         auto ready = Serializer::deserialize(conn.recv_packet());
-        if (ready.hostType != CommInfo::HOST_TYPE::SERVER ||
-            ready.roomName != resp.roomName) {
+        if (ready.hostType_ != CommInfo::HOST_TYPE::SERVER ||
+            ready.roomName_ != resp.roomName_) {
             throw std::runtime_error("invalid ready signal from server");
         }
 
@@ -67,11 +67,11 @@ class Client {
         asio::io_context io;
 
         Comm conn(io);
-        conn.connect(server_ip_, server_port_);
+        conn.connect(serverIp_, serverPort_);
 
         CommInfo info{};
-        info.hostType = CommInfo::HOST_TYPE::RECEIVER;
-        info.roomName = room;
+        info.hostType_ = CommInfo::HOST_TYPE::RECEIVER;
+        info.roomName_ = room;
 
         conn.send_packet(Serializer::serialize(info));
 
@@ -90,8 +90,8 @@ class Client {
     }
 
   private:
-    std::string server_ip_;
-    uint16_t server_port_;
+    std::string serverIp_;
+    uint16_t serverPort_;
 };
 } // namespace client
 #endif
